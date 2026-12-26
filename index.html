@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f4ecdc">
+<meta name="color-scheme" content="light">
+<meta name="description" content="拍子道場 — 太鼓・縁・鈴・木魚の音を聞いて真似る、拍に合わせて叩く打楽器リズムゲーム。レベル・自己ベスト・早い遅いの癖まで記録します。">
+<title>拍子道場 — 打楽器リズム</title>
+<style>
+:root{
+  --paper:#f4ecdc; --surface:#fdf8ec; --surface2:#eadfc8;
+  --ink:#2a241b; --muted:#6b5f4c; --outline:#c9b992;
+  --shu:#b83a26; --shu-dark:#93301f; --ai:#2e4a6b; --brass:#9a742f; --moss:#55663f;
+  --focus:#2e4a6b;
+  --r-s:8px; --r-m:12px; --r-l:16px; --r-xl:28px;
+  --shadow:0 1px 2px rgba(74,58,32,.14),0 8px 24px rgba(74,58,32,.12);
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);
+  font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;line-height:1.65;
+  background-image:repeating-linear-gradient(90deg,transparent 0 118px,rgba(154,116,47,.07) 118px 119px)}
+.wrap{max-width:1060px;margin:0 auto;padding:24px 20px 56px}
+header{display:flex;align-items:flex-end;gap:20px;flex-wrap:wrap;border-bottom:3px double var(--outline);padding-bottom:16px}
+h1{font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;font-size:clamp(2rem,5vw,3rem);margin:0;letter-spacing:.14em;line-height:1.15}
+h1 .en{display:block;font-size:.8rem;letter-spacing:.42em;color:var(--muted);font-family:inherit;margin-top:4px}
+.lede{margin:0 0 4px;color:var(--muted);max-width:34em}
+.stats{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.stat{background:var(--surface);border:1px solid var(--outline);border-radius:var(--r-m);padding:6px 14px;text-align:center;min-width:84px}
+.stat b{display:block;font-size:1.25rem;font-variant-numeric:tabular-nums;line-height:1.3}
+.stat span{font-size:.72rem;color:var(--muted)}
+.tabs{display:flex;gap:8px;margin:20px 0 16px;flex-wrap:wrap}
+button{font:inherit;cursor:pointer;touch-action:manipulation}
+button:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.tab{min-height:48px;padding:10px 20px;border-radius:999px;border:1.5px solid var(--outline);background:var(--surface);color:var(--ink);font-weight:700}
+.tab[aria-selected="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.stage{display:grid;grid-template-columns:1fr 1.15fr;gap:20px;align-items:stretch}
+.panel{background:var(--surface);border:1px solid var(--outline);border-radius:var(--r-xl);box-shadow:var(--shadow);padding:24px}
+.message{font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;font-size:clamp(1.4rem,3.4vw,2rem);line-height:1.4;min-height:2.8em;margin:0}
+.sub{color:var(--muted);min-height:1.65em;margin:8px 0 0}
+.dots{display:flex;gap:8px;flex-wrap:wrap;margin:20px 0;min-height:22px}
+.dot{width:22px;height:22px;border-radius:50%;border:2px solid var(--outline);background:transparent;transition:background-color .12s,transform .12s}
+.dot.played{background:var(--brass);border-color:var(--brass);transform:scale(1.18)}
+.dot.done{background:var(--moss);border-color:var(--moss)}
+.dot.miss{background:var(--shu);border-color:var(--shu)}
+.beatring{width:118px;height:118px;border-radius:50%;border:3px solid var(--outline);margin:4px auto 16px;display:grid;place-items:center;
+  font-family:"Hiragino Mincho ProN","Yu Mincho",serif;font-size:2rem;background:radial-gradient(circle,var(--surface) 58%,var(--surface2))}
+.beatring.pulse{border-color:var(--shu);transform:scale(1.06)}
+.beatring{transition:transform .1s,border-color .1s}
+.controls{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.primary{min-height:52px;padding:12px 26px;border:none;border-radius:999px;background:var(--shu);color:#fff;font-weight:700;font-size:1.05rem}
+.primary:hover{background:var(--shu-dark)}
+.primary:disabled{background:var(--outline);cursor:not-allowed}
+.ghost{min-height:52px;padding:12px 20px;border-radius:999px;border:1.5px solid var(--outline);background:transparent;color:var(--ink);font-weight:700}
+.ghost:disabled{opacity:.45;cursor:not-allowed}
+.pads{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.pad{border:none;border-radius:var(--r-xl);min-height:158px;padding:18px;color:#fff;text-align:left;position:relative;
+  box-shadow:var(--shadow);transition:transform .08s,filter .08s}
+.pad:active,.pad.hit{transform:scale(.965);filter:brightness(1.22)}
+.pad .name{font-family:"Hiragino Mincho ProN","Yu Mincho",serif;font-size:1.7rem;letter-spacing:.2em;display:block}
+.pad .sound{font-size:1rem;opacity:.92}
+.pad .key{position:absolute;right:14px;top:14px;border:1.5px solid rgba(255,255,255,.75);border-radius:var(--r-s);
+  padding:1px 9px;font-weight:700;font-variant-numeric:tabular-nums}
+.pad[data-pad="0"]{background:radial-gradient(circle at 50% 42%,#d4573f 0 34%,#a8341f 35% 62%,#7c2716 63%)}
+.pad[data-pad="1"]{background:linear-gradient(150deg,#3d5d82,#223c58)}
+.pad[data-pad="2"]{background:linear-gradient(150deg,#b98f3e,#85631f)}
+.pad[data-pad="3"]{background:linear-gradient(150deg,#687c4c,#44552f)}
+.judge{font-size:1.15rem;font-weight:700;min-height:1.7em;margin:14px 0 0}
+.judge small{color:var(--muted);font-weight:400}
+.how{margin-top:20px;background:var(--surface);border:1px solid var(--outline);border-radius:var(--r-l);padding:18px 22px}
+.how h2{font-family:"Hiragino Mincho ProN","Yu Mincho",serif;font-size:1.15rem;margin:0 0 8px;letter-spacing:.1em}
+.how ul{margin:0;padding-left:1.3em;color:var(--muted)}
+footer{margin-top:28px;color:var(--muted);font-size:.88rem;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+footer a{color:var(--ai)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (max-width:760px){
+  .stage{grid-template-columns:1fr}
+  .stats{margin-left:0}
+  .pad{min-height:128px}
+  .message{min-height:0}
+}
+@media (prefers-reduced-motion:reduce){
+  .pad,.dot,.beatring{transition:none}
+  .beatring.pulse{transform:none}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div>
+    <h1>拍子道場<span class="en">HYOSHI DOJO</span></h1>
+  </div>
+  <p class="lede">太鼓・縁・鈴・木魚。聞いて真似るか、拍に合わせて叩くか。耳と手の道場です。音が出ます。</p>
+  <div class="stats" aria-label="記録">
+    <div class="stat"><b id="stBest">—</b><span>最高レベル</span></div>
+    <div class="stat"><b id="stCleared">0</b><span>真似た拍子</span></div>
+    <div class="stat"><b id="stBeat">—</b><span>拍合わせ最高</span></div>
+  </div>
+</header>
+
+<div class="tabs" role="tablist" aria-label="稽古の種類">
+  <button class="tab" role="tab" id="tab-mimic" aria-selected="true" data-mode="mimic">聞いて真似る</button>
+  <button class="tab" role="tab" id="tab-beat" aria-selected="false" data-mode="beat">拍に合わせる</button>
+  <button class="tab" role="tab" id="tab-free" aria-selected="false" data-mode="free">自由に叩く</button>
+</div>
+
+<div class="stage">
+  <section class="panel" aria-labelledby="msg">
+    <div class="beatring" id="ring" aria-hidden="true">拍</div>
+    <p class="message" id="msg">まずは「稽古をはじめる」を押してください。</p>
+    <p class="sub" id="sub">拍子が流れたら、同じ順番で楽器を叩きます。キーは D・F・J・K でも叩けます。</p>
+    <div class="dots" id="dots" aria-hidden="true"></div>
+    <p class="judge" id="judge" aria-live="polite"></p>
+    <div class="controls">
+      <button class="primary" id="startBtn">稽古をはじめる</button>
+      <button class="ghost" id="replayBtn" disabled>もう一度聞く</button>
+      <button class="ghost" id="copyBtn" disabled>結果をコピー</button>
+    </div>
+  </section>
+
+  <section class="pads" aria-label="楽器">
+    <button class="pad" data-pad="0" aria-label="太鼓、ドン。キーD"><span class="key">D</span><span class="name">太鼓</span><span class="sound">ドン</span></button>
+    <button class="pad" data-pad="1" aria-label="縁、カッ。キーF"><span class="key">F</span><span class="name">縁</span><span class="sound">カッ</span></button>
+    <button class="pad" data-pad="2" aria-label="鈴、シャン。キーJ"><span class="key">J</span><span class="name">鈴</span><span class="sound">シャン</span></button>
+    <button class="pad" data-pad="3" aria-label="木魚、ポク。キーK"><span class="key">K</span><span class="name">木魚</span><span class="sound">ポク</span></button>
+  </section>
+</div>
+
+<section class="how">
+  <h2>稽古の進み方</h2>
+  <ul>
+    <li><b>聞いて真似る</b>：レベルが上がるほど拍子は長く、速くなります。間違えたらその拍子は最初から。3回間違えると稽古終了です。</li>
+    <li><b>拍に合わせる</b>：4拍の合図のあと、16拍に合わせて太鼓（またはスペースキー）を叩きます。ずれをミリ秒で測り、早い・遅いの癖も出します。</li>
+    <li><b>自由に叩く</b>：記録なし。音の違いを確かめる場所です。</li>
+  </ul>
+</section>
+
+<footer>
+  <span>Museの工房 — 音はすべてブラウザで合成しています。</span>
+  <a href="https://studysaltmuse.github.io/">工房ハブへ戻る</a>
+</footer>
+</div>
+<p class="sr" aria-live="polite" id="live"></p>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const NAMES=["太鼓","縁","鈴","木魚"];
+const KEYS={d:0,f:1,j:2,k:3};
+let mode="mimic";
+let actx=null;
+function audio(){
+  if(!actx) actx=new (window.AudioContext||window.webkitAudioContext)();
+  if(actx.state==="suspended") actx.resume();
+  return actx;
+}
+function noiseBuf(ctx){
+  const b=ctx.createBuffer(1,ctx.sampleRate*0.5,ctx.sampleRate);
+  const d=b.getChannelData(0);
+  for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1;
+  return b;
+}
+let NB=null;
+function playPad(i,when){
+  const ctx=audio(), t=when||ctx.currentTime;
+  if(!NB) NB=noiseBuf(ctx);
+  const out=ctx.createGain(); out.gain.value=0.9; out.connect(ctx.destination);
+  const noise=(type,freq,q,g0,dur)=>{
+    const s=ctx.createBufferSource(); s.buffer=NB;
+    const f=ctx.createBiquadFilter(); f.type=type; f.frequency.value=freq; f.Q.value=q;
+    const g=ctx.createGain(); g.gain.setValueAtTime(g0,t);
+    g.gain.exponentialRampToValueAtTime(0.001,t+dur);
+    s.connect(f); f.connect(g); g.connect(out); s.start(t); s.stop(t+dur+0.05);
+  };
+  const tone=(type,f0,f1,g0,dur)=>{
+    const o=ctx.createOscillator(); o.type=type;
+    o.frequency.setValueAtTime(f0,t);
+    o.frequency.exponentialRampToValueAtTime(Math.max(30,f1),t+dur);
+    const g=ctx.createGain(); g.gain.setValueAtTime(g0,t);
+    g.gain.exponentialRampToValueAtTime(0.001,t+dur);
+    o.connect(g); g.connect(out); o.start(t); o.stop(t+dur+0.05);
+  };
+  if(i===0){ tone("sine",165,52,0.95,0.42); noise("lowpass",420,0.7,0.35,0.12); }
+  else if(i===1){ noise("bandpass",1900,1.4,0.7,0.09); tone("square",840,620,0.12,0.06); }
+  else if(i===2){ [6130,8450,10200].forEach((f,n)=>tone("sine",f,f*0.99,0.16/(n+1),0.55)); noise("highpass",6500,0.7,0.12,0.3); }
+  else { tone("triangle",560,330,0.6,0.16); noise("bandpass",1150,6,0.4,0.07); }
+}
+function flashPad(i){
+  const el=document.querySelector(`.pad[data-pad="${i}"]`);
+  el.classList.add("hit"); setTimeout(()=>el.classList.remove("hit"),130);
+}
+function pulseRing(text){
+  const r=$("ring"); if(text) r.textContent=text;
+  r.classList.add("pulse"); setTimeout(()=>r.classList.remove("pulse"),140);
+}
+
+/* ---- 記録 ---- */
+const LS="hyoshi-dojo-v1";
+let rec={bestLevel:0,cleared:0,beatBest:0};
+try{
+  const raw=JSON.parse(localStorage.getItem(LS)||"null");
+  if(raw && [raw.bestLevel,raw.cleared,raw.beatBest].every(v=>Number.isFinite(v)&&v>=0))
+    rec={bestLevel:raw.bestLevel|0,cleared:raw.cleared|0,beatBest:raw.beatBest|0};
+}catch(e){}
+function saveRec(){
+  try{ localStorage.setItem(LS,JSON.stringify(rec)); }catch(e){}
+  $("stBest").textContent=rec.bestLevel?("Lv"+rec.bestLevel):"—";
+  $("stCleared").textContent=rec.cleared;
+  $("stBeat").textContent=rec.beatBest?rec.beatBest+"点":"—";
+}
+saveRec();
+
+/* ---- 状態 ---- */
+let phase="idle"; // idle | listening | input | beat-count | beat-play | free
+let level=1, mistakes=0, pattern=[], inputPos=0, timers=[];
+let lastResult="";
+function clearTimers(){ timers.forEach(clearTimeout); timers=[]; }
+function later(fn,ms){ timers.push(setTimeout(fn,ms)); }
+function setMsg(m,s){ $("msg").textContent=m; if(s!==undefined) $("sub").textContent=s; $("live").textContent=m; }
+function drawDots(n,states){
+  const d=$("dots"); d.innerHTML="";
+  for(let i=0;i<n;i++){
+    const s=document.createElement("span");
+    s.className="dot"+(states&&states[i]?" "+states[i]:"");
+    d.appendChild(s);
+  }
+}
+function dotState(i,cls){
+  const d=$("dots").children[i]; if(d) d.className="dot "+cls;
+}
+
+/* ---- 聞いて真似る ---- */
+function patternFor(lv){
+  const len=2+lv; // Lv1=3音
+  const p=[]; let prev=-1, run=0;
+  for(let i=0;i<len;i++){
+    let v; do{ v=Math.floor(Math.random()*4); }while(v===prev&&run>=2);
+    run=(v===prev)?run+1:1; prev=v; p.push(v);
+  }
+  return p;
+}
+function intervalFor(lv){ return Math.max(340, 640-(lv-1)*36); }
+function startMimic(){
+  clearTimers(); level=1; mistakes=0;
+  $("copyBtn").disabled=true; $("judge").textContent="";
+  nextPattern();
+}
+function nextPattern(){
+  pattern=patternFor(level); inputPos=0;
+  playPattern();
+}
+function playPattern(){
+  phase="listening";
+  $("replayBtn").disabled=true; $("startBtn").disabled=true;
+  setMsg(`レベル${level} — よく聞いてください。`,
+    `${pattern.length}音の拍子です。間違いはあと${3-mistakes}回まで。`);
+  drawDots(pattern.length);
+  const iv=intervalFor(level);
+  pattern.forEach((p,i)=>{
+    later(()=>{ playPad(p); flashPad(p); dotState(i,"played"); pulseRing(NAMES[p][0]); }, 550+i*iv);
+  });
+  later(()=>{
+    phase="input"; inputPos=0;
+    drawDots(pattern.length);
+    setMsg("では、真似てください。",`1音目から順に ${pattern.length}音。`);
+    $("replayBtn").disabled=false; $("startBtn").disabled=false;
+    $("startBtn").textContent="最初から稽古する";
+  }, 550+pattern.length*iv+120);
+}
+function mimicInput(i){
+  if(i===pattern[inputPos]){
+    dotState(inputPos,"done"); inputPos++;
+    if(inputPos>=pattern.length){
+      phase="idle"; rec.cleared++;
+      if(level>rec.bestLevel) rec.bestLevel=level;
+      saveRec();
+      const doneLevel=level; level++;
+      setMsg(`見事。レベル${doneLevel}を真似切りました。`,
+        `次はレベル${level}、${2+level}音です。`);
+      $("judge").innerHTML=`<small>通算 ${rec.cleared} 拍子を真似ました。最高レベル Lv${rec.bestLevel}。</small>`;
+      lastResult=`拍子道場「聞いて真似る」でレベル${doneLevel}を真似切りました（通算${rec.cleared}拍子）。`;
+      $("copyBtn").disabled=false; $("replayBtn").disabled=true;
+      later(nextPattern,1400);
+    }else{
+      setMsg("その調子。",`${inputPos} / ${pattern.length} 音`);
+    }
+  }else{
+    mistakes++; dotState(inputPos,"miss");
+    if(mistakes>=3){
+      phase="idle";
+      setMsg("今日の稽古はここまで。",`レベル${level}で3回間違えました。最高レベルは Lv${rec.bestLevel||"—"} です。`);
+      lastResult=`拍子道場「聞いて真似る」はレベル${level}まで到達（最高 Lv${rec.bestLevel}、通算${rec.cleared}拍子）。`;
+      $("copyBtn").disabled=false; $("replayBtn").disabled=true;
+      $("startBtn").textContent="もう一度稽古する";
+    }else{
+      phase="listening";
+      setMsg(`惜しい。${inputPos+1}音目は${NAMES[pattern[inputPos]]}でした。`,
+        `間違い ${mistakes} / 3。もう一度聞いてください。`);
+      later(playPattern,1500);
+    }
+  }
+}
+
+/* ---- 拍に合わせる ---- */
+const BEATS=16, BPM=92;
+let beatStart=0, beatHits=new Map(), beatTimer=null;
+function startBeat(){
+  clearTimers(); phase="beat-count";
+  beatHits=new Map();
+  $("copyBtn").disabled=true; $("replayBtn").disabled=true; $("startBtn").disabled=true;
+  $("judge").textContent="";
+  drawDots(BEATS);
+  const iv=60000/BPM;
+  setMsg("合図の4拍を聞いてください。",`速さは1分に${BPM}拍。そのあと16拍、太鼓かスペースキーで合わせます。`);
+  for(let i=0;i<4;i++){
+    later(()=>{ playPad(1); pulseRing(String(4-i)); }, 400+i*iv);
+  }
+  beatStart=performance.now()+400+4*iv;
+  for(let i=0;i<BEATS;i++){
+    later(()=>{ playPad(3); pulseRing("拍"); dotState(i,"played"); }, 400+(4+i)*iv);
+  }
+  later(finishBeat, 400+(4+BEATS)*iv+iv*0.6);
+  phase="beat-play";
+}
+function beatInput(){
+  const now=performance.now(), iv=60000/BPM;
+  if(now<beatStart-200) return;
+  const rel=(now-beatStart)/iv;
+  const idx=Math.round(rel);
+  if(idx<0||idx>=BEATS) return;
+  const offset=Math.round(now-(beatStart+idx*iv));
+  if(beatHits.has(idx)) return;
+  beatHits.set(idx,offset);
+  const a=Math.abs(offset);
+  const label=a<=45?"ぴたり":a<=90?"よい":a<=160?"おしい":"ずれた";
+  dotState(idx, a<=90?"done":a<=160?"played":"miss");
+  $("judge").innerHTML=`${idx+1}拍目：${label} <small>${offset===0?"±0":(offset>0?"+"+offset:offset)}ms（${offset>0?"遅い":offset<0?"早い":"ちょうど"}）</small>`;
+}
+function finishBeat(){
+  phase="idle";
+  const iv=60000/BPM;
+  let score=0; const offs=[];
+  for(let i=0;i<BEATS;i++){
+    if(beatHits.has(i)){
+      const o=beatHits.get(i); offs.push(o);
+      const a=Math.abs(o);
+      score+=a<=45?100:a<=90?70:a<=160?35:10;
+    }else dotState(i,"miss");
+  }
+  const max=BEATS*100;
+  const avg=offs.length?Math.round(offs.reduce((s,v)=>s+v,0)/offs.length):0;
+  const spread=offs.length?Math.round(Math.sqrt(offs.reduce((s,v)=>s+(v-avg)*(v-avg),0)/offs.length)):0;
+  if(score>rec.beatBest){ rec.beatBest=score; saveRec(); }
+  const rank=score>=1400?"師範級":score>=1100?"上級":score>=750?"中級":score>=400?"初級":"入門";
+  setMsg(`${score} / ${max} 点 — ${rank}。`,
+    offs.length
+      ? `${offs.length}拍を叩きました。平均のずれは ${avg>0?"+"+avg:avg}ms（${avg>6?"少し遅れる癖":avg<-6?"少し走る癖":"ほぼ真ん中"}）、ばらつき ±${spread}ms。`
+      : "1拍も叩けませんでした。太鼓かスペースキーで合わせます。");
+  $("judge").innerHTML=`<small>自己ベスト ${rec.beatBest} 点。</small>`;
+  lastResult=`拍子道場「拍に合わせる」で ${score}/${max} 点（${rank}、平均のずれ ${avg>0?"+"+avg:avg}ms）。`;
+  $("copyBtn").disabled=false; $("startBtn").disabled=false;
+  $("startBtn").textContent="もう一度合わせる";
+}
+
+/* ---- 入力 ---- */
+function hit(i){
+  audio(); playPad(i); flashPad(i);
+  if(mode==="mimic"&&phase==="input") mimicInput(i);
+  else if(mode==="beat"&&(phase==="beat-play"||phase==="beat-count")) beatInput();
+}
+document.querySelectorAll(".pad").forEach(el=>{
+  el.addEventListener("pointerdown",e=>{ e.preventDefault(); hit(+el.dataset.pad); });
+});
+document.addEventListener("keydown",e=>{
+  if(e.repeat||e.metaKey||e.ctrlKey||e.altKey) return;
+  const k=e.key.toLowerCase();
+  if(k in KEYS){ hit(KEYS[k]); }
+  else if(e.key===" "&&mode==="beat"&&phase==="beat-play"){ e.preventDefault(); hit(0); }
+});
+
+/* ---- モード切替 ---- */
+const MODE_TEXT={
+  mimic:["まずは「稽古をはじめる」を押してください。","拍子が流れたら、同じ順番で楽器を叩きます。キーは D・F・J・K でも叩けます。","稽古をはじめる"],
+  beat:["16拍に、ぴたりと合わせてください。","4拍の合図のあと始まります。太鼓かスペースキーで叩き、ずれをミリ秒で測ります。","拍合わせをはじめる"],
+  free:["好きなだけ叩いてください。","記録はつきません。太鼓・縁・鈴・木魚の音の違いを確かめる場所です。",""]
+};
+function setMode(m){
+  mode=m; clearTimers(); phase=m==="free"?"free":"idle";
+  document.querySelectorAll(".tab").forEach(t=>t.setAttribute("aria-selected",String(t.dataset.mode===m)));
+  const [msg,sub,btn]=MODE_TEXT[m];
+  setMsg(msg,sub); drawDots(0); $("judge").textContent="";
+  $("ring").textContent="拍";
+  $("startBtn").style.display=btn?"":"none";
+  $("startBtn").textContent=btn; $("startBtn").disabled=false;
+  $("replayBtn").disabled=true; $("copyBtn").disabled=true;
+}
+document.querySelectorAll(".tab").forEach(t=>t.addEventListener("click",()=>setMode(t.dataset.mode)));
+$("startBtn").addEventListener("click",()=>{
+  audio();
+  if(mode==="mimic") startMimic();
+  else if(mode==="beat") startBeat();
+});
+$("replayBtn").addEventListener("click",()=>{
+  if(mode==="mimic"&&phase==="input") playPattern();
+});
+$("copyBtn").addEventListener("click",async()=>{
+  try{ await navigator.clipboard.writeText(lastResult+"\nhttps://studysaltmuse.github.io/hyoshi-dojo/"); }
+  catch(e){
+    const ta=document.createElement("textarea"); ta.value=lastResult;
+    document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove();
+  }
+  $("judge").innerHTML="<small>結果をコピーしました。</small>";
+});
+</script>
+</body>
+</html>
