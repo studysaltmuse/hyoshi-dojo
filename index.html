@@ -100,9 +100,11 @@ footer a{color:var(--ai)}
   </div>
   <p class="lede">太鼓・縁・鈴・木魚。聞いて真似るか、拍に合わせて叩くか。耳と手の道場です。音が出ます。</p>
   <div class="stats" aria-label="記録">
+    <div class="stat"><b id="stRank">見習い</b><span>道場の位</span></div>
     <div class="stat"><b id="stBest">—</b><span>最高レベル</span></div>
     <div class="stat"><b id="stCleared">0</b><span>真似た拍子</span></div>
     <div class="stat"><b id="stBeat">—</b><span>拍合わせ最高</span></div>
+    <div class="stat"><b id="stMaai">—</b><span>間合いの最良</span></div>
   </div>
 </header>
 
@@ -144,7 +146,8 @@ footer a{color:var(--ai)}
 <section class="how">
   <h2>稽古の進み方</h2>
   <ul>
-    <li><b>聞いて真似る</b>：レベルが上がるほど拍子は長く、速くなります。間違えたらその拍子は最初から。3回間違えると稽古終了です。</li>
+    <li><b>聞いて真似る</b>：レベルが上がるほど拍子は長く、速くなります。順番だけでなく音と音の<b>間合い</b>も測り、最良のずれを記録します。「もう一度聞く」は1つの拍子につき2回まで。間違えたらその拍子は最初から、3回間違えると稽古終了です。</li>
+    <li><b>道場の位</b>：真似た拍子・最高レベル・拍合わせの自己ベストで位が上がります（見習い→門下生→拍子取り→音頭取り→拍子の達人→道場主）。</li>
     <li><b>拍に合わせる</b>：速さは76・92・116BPMから選べ、自己ベストは速さごとに記録します。4拍の合図のあと、16拍に合わせて太鼓（またはスペースキー）を叩きます。ずれをミリ秒で測り、早い・遅いの癖も出します。</li>
     <li><b>自由に叩く</b>：記録なし。音の違いを確かめる場所です。</li>
   </ul>
@@ -213,11 +216,12 @@ function pulseRing(text){
 const LS="hyoshi-dojo-v1";
 const BPMS=[76,92,116];
 let bpm=92;
-let rec={bestLevel:0,cleared:0,beatBest:{76:0,92:0,116:0},bpm:92};
+let rec={bestLevel:0,cleared:0,beatBest:{76:0,92:0,116:0},bpm:92,bestMaai:null};
 try{
   const raw=JSON.parse(localStorage.getItem(LS)||"null");
   if(raw && Number.isFinite(raw.bestLevel)&&raw.bestLevel>=0 && Number.isFinite(raw.cleared)&&raw.cleared>=0){
-    rec.bestLevel=raw.bestLevel|0; rec.cleared=raw.cleared|0;
+    rec.bestLevel=Math.min(999,raw.bestLevel|0); rec.cleared=Math.min(99999,raw.cleared|0);
+    if(Number.isFinite(raw.bestMaai)&&raw.bestMaai>=0&&raw.bestMaai<=2000) rec.bestMaai=Math.round(raw.bestMaai);
     if(raw.beatBest && typeof raw.beatBest==="object"){
       for(const b of BPMS){ const v=raw.beatBest[b]; if(Number.isFinite(v)&&v>=0) rec.beatBest[b]=Math.min(1600,v|0); }
     }else if(Number.isFinite(raw.beatBest)&&raw.beatBest>=0){
@@ -227,10 +231,21 @@ try{
   }
 }catch(e){}
 bpm=rec.bpm;
+const RANKS=[[300,"道場主"],[180,"拍子の達人"],[100,"音頭取り"],[50,"拍子取り"],[20,"門下生"],[0,"見習い"]];
+function rankPoints(r){ return r.cleared+r.bestLevel*5+Math.floor((r.beatBest[76]+r.beatBest[92]+r.beatBest[116])/100); }
+function rankFor(r){ const p=rankPoints(r); for(const pair of RANKS){ if(p>=pair[0]) return pair[1]; } return "見習い"; }
+function maaiGrade(err){ return err<=60?"ぴたり":err<=120?"よい":err<=200?"おしい":"自由な間合い"; }
+function maaiError(times,iv){
+  if(!Array.isArray(times)||times.length<2||!(iv>0)) return null;
+  let sum=0; for(let i=1;i<times.length;i++) sum+=Math.abs((times[i]-times[i-1])-iv);
+  return Math.round(sum/(times.length-1));
+}
 function saveRec(){
   rec.bpm=bpm;
   let ok=true;
   try{ localStorage.setItem(LS,JSON.stringify(rec)); }catch(e){ ok=false; }
+  $("stRank").textContent=rankFor(rec);
+  $("stMaai").textContent=(rec.bestMaai===null?"—":rec.bestMaai+"ms");
   $("stBest").textContent=rec.bestLevel?("Lv"+rec.bestLevel):"—";
   $("stCleared").textContent=rec.cleared;
   const bb=rec.beatBest[bpm];
@@ -249,7 +264,7 @@ syncSpeed(); saveRec();
 
 /* ---- 状態 ---- */
 let phase="idle"; // idle | listening | input | beat-count | beat-play | free
-let level=1, mistakes=0, pattern=[], inputPos=0, timers=[];
+let level=1, mistakes=0, pattern=[], inputPos=0, timers=[], inputTimes=[], replaysLeft=2;
 let lastResult="";
 function clearTimers(){ timers.forEach(clearTimeout); timers=[]; }
 function later(fn,ms){ timers.push(setTimeout(fn,ms)); }
@@ -282,8 +297,13 @@ function startMimic(){
   $("copyBtn").disabled=true; $("judge").textContent="";
   nextPattern();
 }
+function updateReplayBtn(){
+  const b=$("replayBtn");
+  b.textContent="もう一度聞く（あと"+replaysLeft+"回）";
+  b.disabled=!(mode==="mimic"&&phase==="input"&&replaysLeft>0);
+}
 function nextPattern(){
-  pattern=patternFor(level); inputPos=0;
+  pattern=patternFor(level); inputPos=0; replaysLeft=2; inputTimes=[];
   playPattern();
 }
 function playPattern(){
@@ -297,32 +317,36 @@ function playPattern(){
     later(()=>{ playPad(p); flashPad(p); dotState(i,"played"); pulseRing(NAMES[p][0]); }, 550+i*iv);
   });
   later(()=>{
-    phase="input"; inputPos=0;
+    phase="input"; inputPos=0; inputTimes=[];
     drawDots(pattern.length);
     setMsg("では、真似てください。",`1音目から順に ${pattern.length}音。`);
-    $("replayBtn").disabled=false; $("startBtn").disabled=false;
+    updateReplayBtn(); $("startBtn").disabled=false;
     $("startBtn").textContent="最初から稽古する";
   }, 550+pattern.length*iv+120);
 }
 function mimicInput(i){
   if(i===pattern[inputPos]){
-    dotState(inputPos,"done"); inputPos++;
+    dotState(inputPos,"done"); inputPos++; inputTimes.push(performance.now());
     if(inputPos>=pattern.length){
       phase="idle"; rec.cleared++;
       if(level>rec.bestLevel) rec.bestLevel=level;
+      const doneLevel=level;
+      const mErr=maaiError(inputTimes,intervalFor(doneLevel));
+      let maaiBest=false;
+      if(mErr!==null&&(rec.bestMaai===null||mErr<rec.bestMaai)){ rec.bestMaai=mErr; maaiBest=true; }
       saveRec();
-      const doneLevel=level; level++;
+      level++;
       setMsg(`見事。レベル${doneLevel}を真似切りました。`,
         `次はレベル${level}、${2+level}音です。`);
-      $("judge").innerHTML=`<small>通算 ${rec.cleared} 拍子を真似ました。最高レベル Lv${rec.bestLevel}。</small>`;
-      lastResult=`拍子道場「聞いて真似る」でレベル${doneLevel}を真似切りました（通算${rec.cleared}拍子）。`;
+      $("judge").innerHTML=`<small>間合いのずれ平均 ${mErr===null?"—":mErr+"ms"}（${mErr===null?"":maaiGrade(mErr)}${maaiBest?"・最良更新":""}）。通算 ${rec.cleared} 拍子、位は${rankFor(rec)}です。</small>`;
+      lastResult=`拍子道場「聞いて真似る」でレベル${doneLevel}を真似切りました（間合いのずれ平均${mErr}ms、通算${rec.cleared}拍子、位は${rankFor(rec)}）。`;
       $("copyBtn").disabled=false; $("replayBtn").disabled=true;
       later(nextPattern,1400);
     }else{
       setMsg("その調子。",`${inputPos} / ${pattern.length} 音`);
     }
   }else{
-    mistakes++; dotState(inputPos,"miss");
+    mistakes++; dotState(inputPos,"miss"); inputTimes=[];
     if(mistakes>=3){
       phase="idle";
       setMsg("今日の稽古はここまで。",`レベル${level}で3回間違えました。最高レベルは Lv${rec.bestLevel||"—"} です。`);
@@ -330,7 +354,7 @@ function mimicInput(i){
       $("copyBtn").disabled=false; $("replayBtn").disabled=true;
       $("startBtn").textContent="もう一度稽古する";
     }else{
-      phase="listening";
+      phase="listening"; $("replayBtn").disabled=true;
       setMsg(`惜しい。${inputPos+1}音目は${NAMES[pattern[inputPos]]}でした。`,
         `間違い ${mistakes} / 3。もう一度聞いてください。`);
       later(playPattern,1500);
@@ -367,6 +391,10 @@ function beatInput(){
   const idx=Math.round(rel);
   if(idx<0||idx>=BEATS) return;
   const offset=Math.round(now-(beatStart+idx*iv));
+  if(Math.abs(offset)>220){
+    $("judge").innerHTML=(offset<0?"早すぎます":"遅すぎます")+" <small>拍の音そのものに合わせてください</small>";
+    return;
+  }
   if(beatHits.has(idx)) return;
   beatHits.set(idx,offset);
   const a=Math.abs(offset);
@@ -411,6 +439,7 @@ function hit(i){
 }
 document.querySelectorAll(".pad").forEach(el=>{
   el.addEventListener("pointerdown",e=>{ e.preventDefault(); hit(+el.dataset.pad); });
+  el.addEventListener("click",e=>{ if(e.detail===0) hit(+el.dataset.pad); }); // キーボードで押したとき
 });
 document.addEventListener("keydown",e=>{
   if(e.repeat||e.metaKey||e.ctrlKey||e.altKey) return;
@@ -433,7 +462,7 @@ function setMode(m){
   $("ring").textContent="拍";
   $("startBtn").style.display=btn?"":"none";
   $("startBtn").textContent=btn; $("startBtn").disabled=false;
-  $("replayBtn").disabled=true; $("copyBtn").disabled=true;
+  replaysLeft=2; updateReplayBtn(); $("copyBtn").disabled=true;
   $("speedRow").hidden=(m!=="beat");
   document.querySelectorAll("#speedRow button").forEach(b=>b.disabled=false);
   syncSpeed(); saveRec();
@@ -449,7 +478,7 @@ $("startBtn").addEventListener("click",()=>{
   else if(mode==="beat") startBeat();
 });
 $("replayBtn").addEventListener("click",()=>{
-  if(mode==="mimic"&&phase==="input") playPattern();
+  if(mode==="mimic"&&phase==="input"&&replaysLeft>0){ replaysLeft--; playPattern(); }
 });
 $("copyBtn").addEventListener("click",async()=>{
   try{ await navigator.clipboard.writeText(lastResult+"\nhttps://studysaltmuse.github.io/hyoshi-dojo/"); }
